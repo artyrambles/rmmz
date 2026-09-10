@@ -248,12 +248,12 @@ ST.Core = ST.Core || (function (exports) {
 
 	PluginManagerEx.registerCommand(document.currentScript, "RandomizeSwitchValue", args => {
 			$gameSwitches.setValue(args.switchId, [true,false].sample());
-			if (debugMode) {console.log("[SG_Core] Set switch's values to:", $gameSwitches.value(args.switchId));}
+			if (debugMode) {console.log("[ST_Core] Set switch's values to:", $gameSwitches.value(args.switchId));}
 	});
 
 	PluginManagerEx.registerCommand(document.currentScript, "ToggleSwitch", args => {
 			$gameSwitches.setValue(args.switchId, !$gameSwitches.value(args.switchId));
-			if (debugMode) {console.log("[SG_Core] Set switch's values to:", $gameSwitches.value(args.switchId));}
+			if (debugMode) {console.log("[ST_Core] Set switch's values to:", $gameSwitches.value(args.switchId));}
 	});
 
 	Game_Event.prototype.changePageGraphic = function(pageIndex, newFilename, newIndex) {
