@@ -24,10 +24,8 @@
  * will contain either a database troop ID or a database enemy ID.
  * The three region values that you define in the encounter table
  * entries can also be used for anything, but this would be pretty
- * project-specific so I didn't include a special functionality
- * for them in this plugin. Let me know if this is extra data
- * you would find useful and I can add another plugin command
- * that fetches the expanded data from the table.
+ * project-specific so I tried to keep the relevant plugin commands
+ * as general-purpose as possible.
  * 
  * Since v1.1.0, there is now also a second plugin command,
  * "Get Encounter (Extended)", which gives you both the troop
