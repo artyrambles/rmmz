@@ -4,7 +4,7 @@
 
 /*:
  * @target MZ
- * @plugindesc [v.1.0.0] Lets you create and recall runtime-only maps from premade template maps. They work like normal maps but are more dynamic.
+ * @plugindesc [v.1.1.0] Lets you create and recall runtime-only maps from premade template maps. They work like normal maps but are more dynamic.
  * @author Stahltier
  * @url https://tankstankstanks.itch.io/
  *
@@ -58,6 +58,16 @@
  * 
  * == PLUGIN COMMANDS ==
  * 
+ * Note on using variable values in the input fields of the plugin
+ * commands: The fields "New Map Name", "Map Name", "Display Name",
+ * and "Map Note" are text fields, but additionally to writing text
+ * in them, you can use the text code \V[] to use a variable value
+ * that will be inserted in the resulting text that the plugin reads.
+ * Example: You put "Dungeon Floor B\V[2]" in the Display Name field,
+ * and the plugin will replace \V[2] with the value of variable 2.
+ * Leading zeroes in the variable ID are okay, but not needed. The V
+ * can be lowercase or uppercase.
+ *  
  * Store Virtual Map:
  *  Fill out all the fields to create a copy of a template map that
  *  you need to provide in the arguments.
@@ -71,6 +81,13 @@
  *  If you need the numerical ID of the map right away, you can also
  *  optionally specify a variable to store it to after the map was
  *  created and stored.
+ *  If you have a BGM or BGS on the template map but want there to be
+ *  none on the copied map, you must write out "none" (or NONE or None
+ *  or any other capitalization, it's not case-sensitive) instead of
+ *  picking a sound file. This is not the same as picking "(None)" in
+ *  the sound file picker! Writing "none" means that any previously
+ *  playing BGM/BGS will stop playing when you enter the map (it's like
+ *  clicking the Autoplay checkbox and leaving the file empty).
  * 
  * Get Map ID:
  *  Use this to get the numerical ID of a virtual map by entering
@@ -87,6 +104,11 @@
  *  event command if you want to be able to pick an X/Y location
  *  and the direction and fade style of the transfer without needing
  *  to use/set variables.
+ * 
+ * == CHANGELOG ==
+ * v.1.0.0: initial release on github
+ * v.1.1.0: added variable handling to text arguments, added additional
+ *    handling for overwriting BGM/BGS with None (but still autoplaying)
  *  
  * 
  * @param StartingMapId
@@ -265,14 +287,44 @@ ST.VMAPS = (function (exports) {
   exports.startingId = startingId;
   exports.force_compat = force_compat;
 
+  const replaceVariables = function(input) {
+    const varMatch = /[\\][v][\[](?<fid>\d+)[\]]/i;
+    const varReplace = /[\\][v][\[]\d+[\]]/gi;
+    let replacements = [];
+    let foundVars = input.match(varReplace);
+    if (foundVars != null) {
+      foundVars.forEach((found, idx) => {
+        const checkVarId = found.match(varMatch);
+        if (checkVarId != null) {
+          let varId = Number(checkVarId.groups.fid);
+          replacements.push(String($gameVariables.value(varId)));
+        }
+      });
+    }
+    let ix = 0;
+    const output = input.replace(varReplace, function() {
+      if (ix == replacements.length)
+        ix = 0;
+      return replacements[ix++];
+    });
+    return output;
+  };
+
+  exports.replaceVariables = replaceVariables;
+
   PluginManager.registerCommand(pluginName, 'StoreVirtualMap', args => {
 		const templateMapId = Number(args.TemplateMapId || 0);
-		const userId = String(args.NewMapId) || "";
-    const displayName = String(args.DisplayName) || "";
-    const mapNote = String(args.MapNote) || "";
+		let userId = String(args.NewMapId) || "";
+    let displayName = String(args.DisplayName) || "";
+    let mapNote = String(args.MapNote) || "";
 		const outputVarId = Number(args.OutputVar || 0);
     const autoBGM = String(args.AutoplayBGM) || "";
     const autoBGS = String(args.AutoplayBGS) || "";
+
+    // check userId, displayName, and mapNote for variable input
+    userId = ST.VMAPS.replaceVariables(userId);
+    displayName = ST.VMAPS.replaceVariables(displayName);
+    mapNote = ST.VMAPS.replaceVariables(mapNote);
 		
     if (templateMapId <= 0) {
       console.warn("Must pick a valid Template Map!");
@@ -322,7 +374,8 @@ ST.VMAPS = (function (exports) {
 
   PluginManager.registerCommand(pluginName, 'GetMapId', args => {
     const outputVar = Number(args.OutputVar || 0);
-		const userId = String(args.MapName) || "";
+		let userId = String(args.MapName) || "";
+    userId = ST.VMAPS.replaceVariables(userId);
     const v = $gameVariables;
 
     if (outputVar > 0) {
@@ -422,13 +475,19 @@ Game_System.prototype.storeVirtual_loaded = function(mapData) {
   tempMapCopy.userId = $gameTemp.vmapsData().userId;
   const outputVar = $gameTemp.vmapsData().outputVarId;
   if (outputVar > 0) {$gameVariables.setValue(outputVar, tempMapCopy.vmapId);};
-  if ($gameTemp.vmapsData().autoBGM != "") {
+  if ($gameTemp.vmapsData().autoBGM != "" && $gameTemp.vmapsData().autoBGM.toLowerCase() != "none") {
     tempMapCopy.autoplayBgm = true;
     tempMapCopy.bgm.name = $gameTemp.vmapsData().autoBGM;
+  } else if ($gameTemp.vmapsData().autoBGS.toLowerCase() == "none") {
+    tempMapCopy.autoplayBgm = true;
+    tempMapCopy.bgm.name = "";
   }
-  if ($gameTemp.vmapsData().autoBGS != "") {
+  if ($gameTemp.vmapsData().autoBGS != "" && $gameTemp.vmapsData().autoBGS.toLowerCase() != "none") {
     tempMapCopy.autoplayBgs = true;
     tempMapCopy.bgs.name = $gameTemp.vmapsData().autoBGS;
+  } else if ( $gameTemp.vmapsData().autoBGS.toLowerCase() == "none") {
+    tempMapCopy.autoplayBgs = true;
+    tempMapCopy.bgs.name = "";
   }
   this._vmaps._register.push(tempMapCopy);
   $gameTemp.vmapsData().processing = false;
