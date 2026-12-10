@@ -109,6 +109,9 @@
  * v.1.0.0: initial release on github
  * v.1.1.0: added variable handling to text arguments, added additional
  *    handling for overwriting BGM/BGS with None (but still autoplaying)
+ * v.1.2.0: you can now also delete virtual maps. Transfer plugin command
+ *    now also accepts the numerical map ID as an alternative to the name.
+ *    fixed Transfer plugin command not parsing variables in Map Name.
  *  
  * 
  * @param StartingMapId
@@ -189,8 +192,13 @@
  * @arg UserId
  * @type string
  * @text Map Name
- * @default my_new_map_01
- * @desc Specify the name of the virtual map to transfer the player to.
+ * @default
+ * @desc Specify the name of the virtual map to transfer the player to. Leave empty to use numerical ID instead.
+ * @arg MapId
+ * @type variable
+ * @text Map ID
+ * @default 0
+ * @desc Pick a variable that contains the numerical ID of your map. Leave at 0 to use Map Name instead.
  * @arg MapLocation
  * @type location
  * @text X/Y Location
@@ -220,6 +228,25 @@
  * @option None
  * @value 2
  * 
+ * @command DeleteVirtualMap
+ * @text Delete Virtual Map
+ * @desc Permanently removes a virtual map from the save file.
+ * @arg UserId
+ * @type string
+ * @text Map Name
+ * @default 
+ * @desc If you want to use the numerical ID argument instead, leave this empty.
+ * @arg MapId
+ * @type variable
+ * @text Map ID
+ * @desc Pick a variable that contains the numerical ID of the map to delete. Leave at 0 to use Map Name.
+ * @default 0
+ * @arg SuccessSwitch
+ * @type switch
+ * @text Success Switch ID
+ * @default 0
+ * @desc (optional) Pick a switch here that should turn on if the map was successfully deleted.
+ * 
  */
 
 //-----------------------------------------------------------------------------
@@ -242,7 +269,11 @@ Virtual_Maps.prototype.register = function() {
 Virtual_Maps.prototype.findMap = function(mapId) {
   if (this.register().length > 0) {
     const result = this.register().find(obj => {
-      return obj.vmapId === mapId
+      if (obj != null) {
+        return obj.vmapId === mapId;
+      } else {
+        return false;
+      }
     });
     return result;
   } else {
@@ -253,7 +284,11 @@ Virtual_Maps.prototype.findMap = function(mapId) {
 Virtual_Maps.prototype.findMapByUserId = function(userId) {
   if (this.register().length > 0) {
     const result = this.register().find(obj => {
-      return obj.userId === userId
+      if (obj != null) {
+        return obj.userId === userId;
+      } else {
+        return false;
+      }
     });
     return result;
   } else {
@@ -264,7 +299,11 @@ Virtual_Maps.prototype.findMapByUserId = function(userId) {
 Virtual_Maps.prototype.findMapIdByUserId = function(userId) {
   if (this.register().length > 0) {
     const result = this.register().find(obj => {
-      return obj.userId === userId
+      if (obj != null) {
+        return obj.userId === userId;
+      } else {
+        return false;
+      }
     });
     return result.vmapId;
   } else {
@@ -349,20 +388,68 @@ ST.VMAPS = (function (exports) {
     $gameSystem.storeVirtual(templateMapId, mapNote, displayName);
 	});
 
+  PluginManager.registerCommand(pluginName, 'DeleteVirtualMap', args => {
+    // note: this doesn't actually delete the map, it just sets its data to null in the $VMAPS register.
+    // otherwise, the other virtual maps would need to have their registerIdx edited as they're now shuffled around in the array.
+    // also prevents reassignment of the same idx, meaning outdated references to the deleted map would instead refer to a different one unpredictably.
+    let userId = String(args.UserId) || "";
+    userId = ST.VMAPS.replaceVariables(userId);
+    const mapIdVar = Number(args.MapId || 0);
+    const successSwId = Number(args.SuccessSwitch || 0);
+
+    let useNumId = false;
+    if (userId == "") {
+      if (mapIdVar != 0) {
+        useNumId = true;
+      } else {
+          if (successSwId > 0) { $gameSwitches.setValue(successSwId, false); }
+          return;
+      }
+    }
+
+    let dataIdx = 0;
+    if (!useNumId) {
+      dataIdx = $gameSystem._vmaps.findMapByUserId(userId);
+    } else {
+      dataIdx = $gameSystem._vmaps.findMap($gameVariables.value(mapIdVar));
+    }
+    if (dataIdx < 0 || dataIdx == undefined) {
+      if (successSwId > 0) { $gameSwitches.setValue(successSwId, false); }
+      return;
+    }
+    dataIdx = dataIdx.registerIdx;
+    if ($VMAPS[dataIdx] == undefined) {if (successSwId > 0) { $gameSwitches.setValue(successSwId, false); }}
+    $VMAPS[dataIdx] = null;
+    if (successSwId > 0) { $gameSwitches.setValue(successSwId, true); }
+  });
+
   PluginManager.registerCommand(pluginName, 'VirtualTransfer', args => {
     if ($gameParty.inBattle() || $gameMessage.isBusy()) {
       return false;
     }
 
-    const userId = String(args.UserId) || "";
-    if (userId == "") {return false;}
+    let userId = String(args.UserId) || "";
+    userId = ST.VMAPS.replaceVariables(userId);
+    const mapIdVar = Number(args.MapId || 0);
+    let useNumId = false;
+    if (userId == "") {
+      if (mapIdVar != 0) {
+        useNumId = true;
+      } else {
+        return false;
+      }
+    }
 
     let mapId, x, y, dir, fade;
     const loc = JsonEx.parse(args.MapLocation);
     //console.log(loc);
     x = Number(loc.x || 0);
     y = Number(loc.y || 0);
-    mapId = $gameSystem._vmaps.findMapIdByUserId(userId);
+    if (!useNumId) {
+      mapId = $gameSystem._vmaps.findMapIdByUserId(userId);
+    } else {
+      mapId = $gameVariables.value(mapIdVar);
+    }
     if (mapId == 0) {return false;}
     dir = Number(args.PlayerDirection || 0);
     fade = Number(args.FadeType || 0);
