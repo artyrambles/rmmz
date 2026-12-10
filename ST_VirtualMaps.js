@@ -4,7 +4,7 @@
 
 /*:
  * @target MZ
- * @plugindesc [v.1.1.0] Lets you create and recall runtime-only maps from premade template maps. They work like normal maps but are more dynamic.
+ * @plugindesc [v.1.2.0] Lets you create and recall runtime-only maps from premade template maps. They work like normal maps but are more dynamic.
  * @author Stahltier
  * @url https://tankstankstanks.itch.io/
  *
